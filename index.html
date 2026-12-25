@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>폰 입고</title>
-<!-- 숯돌꽃 폰 입고 찍기 화면 V3 (2026-12-25)
+<!-- 숯돌꽃 폰 입고 찍기 화면 V3.1 (2026-12-25) — 설정을 ?u=&k= 로도 받음, 상태 줄, 빈 목록 저장 안 함, 카메라 고해상도·가운데 확대 읽기
      이 파일에는 비밀 열쇠도 구글 주소도 없다. 둘 다 통합장부 8_QR라벨의 '연속 찍기 시작' QR로 처음 한 번 열 때
      이 폰 브라우저 안에만 저장된다. 기록은 [모두 입고 기록] 때 품목 번호·수량만 구글 스크립트로 보낸다. -->
 <style>
@@ -14,7 +14,7 @@ button{font-size:20px;padding:10px 12px;border-radius:10px;border:1px solid #999
 .big{display:block;width:100%;font-size:24px;padding:16px;margin:8px 0;border:0;color:#fff}
 .scan{background:#1565c0}.stop{background:#757575}.go{background:#2e7d32}.go:disabled{background:#9e9e9e}
 #cam{display:none;margin:6px 0}
-#cam video{width:100%;max-height:300px;object-fit:cover;border-radius:10px;background:#000}
+
 #toast{position:fixed;left:12px;right:12px;top:12px;padding:14px;border-radius:10px;background:#2e7d32;color:#fff;font-size:20px;text-align:center;display:none;z-index:9}
 #toast.bad{background:#c62828}
 .msg{margin:10px 0;padding:10px;border-radius:8px;background:#e8f5e9;display:none}.err{background:#ffebee}
@@ -32,14 +32,25 @@ button{font-size:20px;padding:10px 12px;border-radius:10px;border:1px solid #999
 .rec button{font-size:14px;padding:5px 9px}
 .small{font-size:15px;padding:6px 10px}
 details{margin-top:14px}
-#setup{display:none;padding:12px;border-radius:10px;background:#fff3e0;line-height:1.5}
+#setup{display:none;padding:12px;border-radius:10px;background:#ffebee;color:#b71c1c;line-height:1.5;border:2px solid #c62828}
+#setup b{font-size:19px}
+#setupIn{width:100%;font-size:15px;padding:8px;box-sizing:border-box;margin-top:6px}
+#status{font-size:14px;padding:6px 8px;border-radius:8px;background:#f1f8e9;color:#33691e;margin:0 0 6px}
+#status.bad{background:#ffebee;color:#b71c1c}
+#vwrap{position:relative;overflow:hidden;border-radius:10px;background:#000}
+#vwrap video{display:block;width:100%;height:300px;object-fit:cover;border-radius:0}
+#aim{position:absolute;left:50%;top:50%;height:72%;aspect-ratio:1/1;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.22);pointer-events:none}
 </style></head><body>
 <div id="toast"></div>
 <h2>입고 장바구니</h2>
-<div id="setup">처음 한 번만: 통합장부 <b>8_QR라벨</b> 맨 왼쪽 위의 <b>'▶ 연속 찍기 시작'</b> QR로 이 화면을 열어 주세요.<br>그 뒤에는 이 화면을 홈 화면에 추가해 두고 바로 쓰면 됩니다.</div>
+<div id="status">구글 연결 확인 중…</div>
+<div id="setup"><b>⚠ 설정 없음</b> — 이 브라우저에는 아직 구글 주소·열쇠가 없어 기록할 수 없습니다.<br>
+통합장부 <b>8_QR라벨</b> 맨 왼쪽 위 <b>'▶ 연속 찍기 시작'</b> QR을 <u>이 브라우저로</u> 열어 주세요.<br>
+안 되면 그 QR을 찍어 나온 주소 전체를 아래 칸에 붙여 넣고 [저장]을 누르세요.
+<input id="setupIn" placeholder="https://gomire-csfart.github.io/csfart-phone/?u=…&k=…"><button id="setupBtn" class="small">저장</button></div>
 <div id="main">
 <button id="bScan" class="big scan">📷 연속 찍기</button>
-<div id="cam"><video id="vid" muted playsinline></video><button id="bStop" class="big stop">찍기 멈춤</button></div>
+<div id="cam"><div id="vwrap"><video id="vid" muted playsinline></video><div id="aim"></div></div><button id="bStop" class="big stop">찍기 멈춤</button></div>
 <div id="msg" class="msg"></div>
 <div id="sum" class="sum"></div>
 <div id="cart"></div>
@@ -47,7 +58,7 @@ details{margin-top:14px}
 <button id="bGo" class="big go">모두 입고 기록</button>
 <button id="bClear" class="small">장바구니 비우기</button>
 <details><summary>품목 찾아 담기(QR 없을 때)</summary><input id="q" placeholder="품목 이름 또는 번호"><div id="hits"></div></details>
-<details open><summary>최근 기록 <button id="bRec" class="small">새로 보기</button></summary><div id="recent"></div></details>
+<div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center"><b>최근 기록</b><button id="bRec" class="small">새로 보기(이름·기록)</button></div><div id="recent"></div>
 </div>
 <script>
 (function(){
@@ -63,16 +74,20 @@ function toast(t,bad){var b=$('toast');b.textContent=t;b.className=bad?'bad':'';
 function say(t,bad){var m=$('msg');m.textContent=t;m.className='msg'+(bad?' err':'');m.style.display='block';}
 function fail(e){say(e&&e.message?e.message:String(e),true);}
 function nm(id){return NAMES[id]||'';}
+function status(t,bad){var b=$('status');b.textContent=t;b.className=bad?'bad':'';}
+function hhmm(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+function timed(p){var to;return Promise.race([p,new Promise(function(_,rej){to=setTimeout(function(){rej(new Error('구글이 20초 동안 답이 없습니다(시간 초과)'));},20000);})]).then(function(v){clearTimeout(to);return v;});}
+var lastItemsTry=0;
 function save(){LS.set('csfart_cart',CART);}
 // ---- 구글 스크립트와 주고받기(쿠키 없이 보냄: 구글 로그인과 상관없음) ----
 function getApi(params){
   var q=new URLSearchParams(params);q.set('k',S.k);
-  return fetch(S.u+'?'+q.toString(),{method:'GET',credentials:'omit',redirect:'follow'}).then(function(r){return r.json();})
+  return timed(fetch(S.u+'?'+q.toString(),{method:'GET',credentials:'omit',redirect:'follow'})).then(function(r){return r.json();})
     .then(function(j){if(!j.ok)throw new Error(j.error||'구글 쪽 오류');return j;});
 }
 function postApi(body){
   body.k=S.k;
-  return fetch(S.u,{method:'POST',credentials:'omit',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+  return timed(fetch(S.u,{method:'POST',credentials:'omit',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}))
     .then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'구글 쪽 오류');return j;});
 }
 // ---- 장바구니 ----
@@ -112,12 +127,20 @@ function showRecent(list){var box=$('recent');box.innerHTML='';
       if(!confirm((r.name||r.id)+' '+r.qty+'개 기록을 취소할까요?'))return;
       postApi({api:'cancel',rid:r.rid}).then(function(j){say(j.msg);showRecent(j.recent);}).catch(fail);};row.appendChild(b);}
     box.appendChild(row);});}
-function loadRecent(){return getApi({api:'recent'}).then(function(j){showRecent(j.recent);}).catch(fail);}
+function loadRecent(){if(!ready())return Promise.resolve();return getApi({api:'recent'}).then(function(j){showRecent(j.recent);}).catch(fail);}
 function loadItems(force){
-  var c=LS.get('csfart_items',null);
-  if(!force&&c&&c.t&&Date.now()-c.t<12*3600*1000){NAMES=c.items||{};return Promise.resolve();}
-  return getApi({api:'items'}).then(function(j){var m={};(j.items||[]).forEach(function(x){m[x[0]]=x[1];});NAMES=m;LS.set('csfart_items',{t:Date.now(),items:m});renderCart();}).catch(fail);
+  if(!ready())return Promise.resolve();
+  var c=LS.get('csfart_items',null),n0=c&&c.items?Object.keys(c.items).length:0;
+  if(!force&&n0>0&&c.t&&Date.now()-c.t<12*3600*1000){NAMES=c.items;status('구글 설정 ✓ · 품목 이름 '+n0+'개(저장된 목록)');return Promise.resolve();}
+  lastItemsTry=Date.now();status('품목 이름 받는 중…');
+  return getApi({api:'items'}).then(function(j){
+    var m={};(j.items||[]).forEach(function(x){m[x[0]]=x[1];});var n=Object.keys(m).length;
+    if(n>0){NAMES=m;LS.set('csfart_items',{t:Date.now(),items:m});status('구글 연결 ✓ · 품목 이름 '+n+'개 받음 ('+hhmm()+')');}
+    else status('구글 연결은 됐지만 품목 이름 목록이 비어 있습니다. 통합장부에서 [폰입고_설치]를 다시 실행해 주세요.',true);
+    renderCart();
+  }).catch(function(e){status('✗ 구글 연결 안 됨: '+(e&&e.message?e.message:e),true);});
 }
+function needNames(){if(!ready())return;var miss=CART.some(function(x){return !nm(x.id);});if(miss&&Date.now()-lastItemsTry>60000)loadItems(true);}
 // ---- 카메라로 연속 읽기 ----
 function beep(){try{if(!actx)return;var o=actx.createOscillator(),g=actx.createGain();o.frequency.value=1250;g.gain.value=0.2;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+0.09);}catch(e){}}
 function found(txt){
@@ -128,19 +151,24 @@ function found(txt){
   if(id===lastId&&now-lastT<2000){lastT=now;return;}      // 같은 라벨을 계속 비추면 한 번만
   lastId=id;lastT=now;beep();if(navigator.vibrate)navigator.vibrate(80);
   var q=addItem(id,1);toast(String(nm(id)||id).slice(0,18)+'  +1 (모두 '+q+')');
+  if(!nm(id))needNames();
 }
+var useCenter=true;
 function tick(){
   if(!scanning)return;
   var v=$('vid');
-  if(v.readyState<2){setTimeout(tick,200);return;}
-  if(det){det.detect(v).then(function(c){if(c&&c.length)found(c[0].rawValue);setTimeout(tick,200);}).catch(function(){setTimeout(tick,300);});return;}
+  if(v.readyState<2){setTimeout(tick,150);return;}
+  if(det){det.detect(v).then(function(c){if(c&&c.length)found(c[0].rawValue);setTimeout(tick,120);}).catch(function(){setTimeout(tick,250);});return;}
   if(window.jsQR){
-    var w=v.videoWidth,h=v.videoHeight,s=Math.min(1,640/Math.max(w,h));
-    cv.width=Math.round(w*s);cv.height=Math.round(h*s);cx.drawImage(v,0,0,cv.width,cv.height);
+    var w=v.videoWidth,h=v.videoHeight,side,sx,sy,out;
+    if(useCenter){side=Math.round(Math.min(w,h)*0.7);sx=Math.round((w-side)/2);sy=Math.round((h-side)/2);out=Math.min(side,720);
+      cv.width=out;cv.height=out;cx.drawImage(v,sx,sy,side,side,0,0,out,out);}
+    else{var s2=Math.min(1,800/Math.max(w,h));cv.width=Math.round(w*s2);cv.height=Math.round(h*s2);cx.drawImage(v,0,0,cv.width,cv.height);}
     var r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
     if(r)found(r.data);
+    useCenter=!useCenter||!!r;     // 가운데 확대와 전체 화면을 번갈아 읽음
   }
-  setTimeout(tick,200);
+  setTimeout(tick,120);
 }
 function useJsQR(){
   cv=document.createElement('canvas');cx=cv.getContext('2d',{willReadFrequently:true});
@@ -152,8 +180,9 @@ function useJsQR(){
 function startScan(){
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();}catch(e){}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('이 브라우저는 카메라를 쓸 수 없습니다. 폰 카메라 앱으로 라벨을 찍으면 이 화면에 +1로 담깁니다.',true);return;}
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(st){
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false}).then(function(st){
     stream=st;var v=$('vid');v.srcObject=st;v.play();scanning=true;$('cam').style.display='block';$('bScan').style.display='none';
+    try{var tr=st.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};if(cap.focusMode&&cap.focusMode.indexOf('continuous')>=0)tr.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch(e){}
     if('BarcodeDetector' in window){
       window.BarcodeDetector.getSupportedFormats().then(function(f){if(f.indexOf('qr_code')>=0){det=new window.BarcodeDetector({formats:['qr_code']});tick();}else useJsQR();}).catch(useJsQR);
     }else useJsQR();
@@ -162,7 +191,9 @@ function startScan(){
 function stopScan(){scanning=false;if(stream)stream.getTracks().forEach(function(t){t.stop();});stream=null;$('cam').style.display='none';$('bScan').style.display='block';}
 // ---- 모두 기록(같은 묶음 번호로 다시 보내면 구글이 두 번 적지 않음) ----
 function cartKey(){return JSON.stringify(CART.map(function(x){return [x.id,x.qty];}));}
+function ready(){return !!(S&&S.u&&S.k);}
 $('bGo').onclick=function(){
+  if(!ready()){say('설정이 없어 기록할 수 없습니다. 맨 위 빨간 상자를 보세요.',true);return;}
   var tot=0;CART.forEach(function(it){tot+=it.qty;});
   if(!CART.length||!confirm(CART.length+'품목 '+tot+'개를 입고로 기록할까요?'))return;
   var pend=LS.get('csfart_pending',null),key=cartKey();
@@ -174,21 +205,29 @@ $('bGo').onclick=function(){
   }).catch(function(e){renderCart();say('보내지 못했습니다: '+(e&&e.message?e.message:e)+' — 장바구니는 그대로 있습니다. 잠시 뒤 다시 누르세요(두 번 적히지 않음).',true);});
 };
 $('bClear').onclick=function(){if(!CART.length||!confirm('장바구니를 비울까요? (기록되지 않음)'))return;CART=[];save();renderCart();};
-$('bRec').onclick=function(ev){ev.preventDefault();loadRecent();loadItems(true);};
+$('bRec').onclick=function(){if(!ready()){status('⚠ 설정 없음: 먼저 맨 위 빨간 상자대로 설정해 주세요.',true);toast('설정 없음',true);return;}toast('받는 중…');loadRecent();loadItems(true);};
 $('bScan').onclick=startScan;$('bStop').onclick=stopScan;
 $('q').oninput=function(){var s=$('q').value.trim().toLowerCase(),box=$('hits');box.innerHTML='';if(!s)return;var n=0;
   Object.keys(NAMES).forEach(function(id){if(n>=30)return;var t=NAMES[id];if(id.indexOf(s)>=0||t.toLowerCase().indexOf(s)>=0){n++;var h=el('div',{'class':'hit'});h.appendChild(el('span',{},t+' ('+id+')'));var b=el('button',{},'담기');b.onclick=function(){var q=addItem(id,1);toast(String(t).slice(0,18)+' +1 (모두 '+q+')');};h.appendChild(b);box.appendChild(h);}});
   if(!n)box.appendChild(el('div',{},'찾지 못함'));};
-// ---- 처음 열 때 ----
-var hp=new URLSearchParams(location.hash.slice(1));
-if(hp.get('u')&&hp.get('k')){S={u:hp.get('u'),k:hp.get('k')};LS.set('csfart_phone',S);toast('설정을 이 폰에 저장했습니다');}
+// ---- 처음 열 때: 설정은 ?u=…&k=… 또는 #u=…&k=… 로 받는다 ----
+function takeSetup(str){
+  var i=str.indexOf('u=');if(i<0)return false;
+  var p=new URLSearchParams(str.slice(str.lastIndexOf('?',i)>=0?str.lastIndexOf('?',i)+1:(str.lastIndexOf('#',i)>=0?str.lastIndexOf('#',i)+1:i)));
+  var u=p.get('u'),k=p.get('k');
+  if(!u||!k||u.indexOf('https://script.google.com/')!==0||!/^[0-9a-zA-Z]{8,40}$/.test(k))return false;
+  S={u:u,k:k};LS.set('csfart_phone',S);return true;
+}
+var gotSetup=takeSetup(location.search)||takeSetup(location.hash);
+if(gotSetup)toast('설정을 이 브라우저에 저장했습니다');
 var qp=new URLSearchParams(location.search);
 var newId=qp.get('id');
-if(location.hash||newId){try{history.replaceState(null,'',location.pathname);}catch(e){}}   // 주소에서 열쇠·번호를 지움(새로고침해도 다시 담기지 않음)
+if(location.hash||location.search){try{history.replaceState(null,'',location.pathname);}catch(e){}}   // 주소에서 열쇠·번호를 지움
 if(newId&&/^\d{2,13}$/.test(newId)){var q0=addItem(newId,1);setTimeout(function(){toast(String(nm(newId)||newId).slice(0,18)+'  +1 담음 (모두 '+q0+')');},50);}
-if(!S||!S.u||!S.k){$('setup').style.display='block';}
+$('setupBtn').onclick=function(){if(takeSetup($('setupIn').value.trim())){$('setup').style.display='none';toast('설정 저장됨');loadItems(true);loadRecent();}else{toast('주소 모양이 다릅니다',true);}};
+if(!ready()){$('setup').style.display='block';status('⚠ 설정 없음: 기록·이름 받기를 할 수 없습니다',true);}
 renderCart();
-if(S&&S.u&&S.k){loadItems(false);loadRecent();}
+if(ready()){loadItems(false).then(needNames);loadRecent();}
 window.__test={found:found,state:function(){return {CART:CART,S:S};}};
 })();
 </script></body></html>
