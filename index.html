@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>폰 입고</title>
-<!-- 숯돌꽃 폰 입고 찍기 화면 V3.1 (2026-12-25) — 설정을 ?u=&k= 로도 받음, 상태 줄, 빈 목록 저장 안 함, 카메라 고해상도·가운데 확대 읽기
+<!-- 숯돌꽃 폰 입고 찍기 화면 V3.2 (2026-12-25) — 가운데 상자 안 QR만 읽음, 두 번 연속 보여야 담음, 십자 안내 / V3.1: 설정을 ?u=&k= 로도 받음, 상태 줄, 빈 목록 저장 안 함, 카메라 고해상도·가운데 확대 읽기
      이 파일에는 비밀 열쇠도 구글 주소도 없다. 둘 다 통합장부 8_QR라벨의 '연속 찍기 시작' QR로 처음 한 번 열 때
      이 폰 브라우저 안에만 저장된다. 기록은 [모두 입고 기록] 때 품목 번호·수량만 구글 스크립트로 보낸다. -->
 <style>
@@ -39,7 +39,9 @@ details{margin-top:14px}
 #status.bad{background:#ffebee;color:#b71c1c}
 #vwrap{position:relative;overflow:hidden;border-radius:10px;background:#000}
 #vwrap video{display:block;width:100%;height:300px;object-fit:cover;border-radius:0}
-#aim{position:absolute;left:50%;top:50%;height:72%;aspect-ratio:1/1;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.22);pointer-events:none}
+#aim{position:absolute;left:50%;top:50%;height:50%;aspect-ratio:1/1;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.22);pointer-events:none}
+#aim:before,#aim:after{content:"";position:absolute;background:rgba(255,64,64,.95)}#aim:before{left:50%;top:30%;width:3px;height:40%;margin-left:-1.5px}#aim:after{top:50%;left:30%;height:3px;width:40%;margin-top:-1.5px}
+#aimTip{position:absolute;left:0;right:0;bottom:6px;text-align:center;color:#fff;font-size:16px;text-shadow:0 0 4px #000;pointer-events:none}
 </style></head><body>
 <div id="toast"></div>
 <h2>입고 장바구니</h2>
@@ -50,7 +52,7 @@ details{margin-top:14px}
 <input id="setupIn" placeholder="https://gomire-csfart.github.io/csfart-phone/?u=…&k=…"><button id="setupBtn" class="small">저장</button></div>
 <div id="main">
 <button id="bScan" class="big scan">📷 연속 찍기</button>
-<div id="cam"><div id="vwrap"><video id="vid" muted playsinline></video><div id="aim"></div></div><button id="bStop" class="big stop">찍기 멈춤</button></div>
+<div id="cam"><div id="vwrap"><video id="vid" muted playsinline></video><div id="aim"></div><div id="aimTip">상자 가운데에 라벨 하나만 맞추세요</div></div><button id="bStop" class="big stop">찍기 멈춤</button></div>
 <div id="msg" class="msg"></div>
 <div id="sum" class="sum"></div>
 <div id="cart"></div>
@@ -153,20 +155,33 @@ function found(txt){
   var q=addItem(id,1);toast(String(nm(id)||id).slice(0,18)+'  +1 (모두 '+q+')');
   if(!nm(id))needNames();
 }
-var useCenter=true;
+var candId='',candT=0;
+function aimBox(v){ // 화면의 가운데 상자를 영상 좌표로 바꿈(object-fit:cover)
+  var w=v.videoWidth,h=v.videoHeight,cw=v.clientWidth||w,ch=v.clientHeight||h;
+  var s=Math.max(cw/w,ch/h),side=Math.min(Math.min(w,h),(ch*0.5)/s);
+  return {x:(w-side)/2,y:(h-side)/2,s:side,cx:w/2,cy:h/2};
+}
+function inAim(a,px,py){var m=a.s*0.35;return Math.abs(px-a.cx)<=m&&Math.abs(py-a.cy)<=m;}
+function seen(txt){ // 같은 QR이 연달아 두 번 보여야 담음(지나가며 비친 것은 무시)
+  var now=Date.now();
+  if(txt===candId&&now-candT<700){candT=now;found(txt);}else{candId=txt;candT=now;}
+}
 function tick(){
   if(!scanning)return;
   var v=$('vid');
   if(v.readyState<2){setTimeout(tick,150);return;}
-  if(det){det.detect(v).then(function(c){if(c&&c.length)found(c[0].rawValue);setTimeout(tick,120);}).catch(function(){setTimeout(tick,250);});return;}
+  var a=aimBox(v);
+  if(det){det.detect(v).then(function(c){
+      var best=null,bd=1e9;
+      (c||[]).forEach(function(q){var b=q.boundingBox;if(!b)return;var px=b.x+b.width/2,py=b.y+b.height/2;
+        if(!inAim(a,px,py))return;var d=Math.abs(px-a.cx)+Math.abs(py-a.cy);if(d<bd){bd=d;best=q;}});
+      if(best)seen(best.rawValue);setTimeout(tick,120);}).catch(function(){setTimeout(tick,250);});return;}
   if(window.jsQR){
-    var w=v.videoWidth,h=v.videoHeight,side,sx,sy,out;
-    if(useCenter){side=Math.round(Math.min(w,h)*0.7);sx=Math.round((w-side)/2);sy=Math.round((h-side)/2);out=Math.min(side,720);
-      cv.width=out;cv.height=out;cx.drawImage(v,sx,sy,side,side,0,0,out,out);}
-    else{var s2=Math.min(1,800/Math.max(w,h));cv.width=Math.round(w*s2);cv.height=Math.round(h*s2);cx.drawImage(v,0,0,cv.width,cv.height);}
-    var r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
-    if(r)found(r.data);
-    useCenter=!useCenter||!!r;     // 가운데 확대와 전체 화면을 번갈아 읽음
+    var side=Math.round(a.s),out=Math.min(side,720);
+    cv.width=out;cv.height=out;cx.drawImage(v,Math.round(a.x),Math.round(a.y),side,side,0,0,out,out);
+    var r=window.jsQR(cx.getImageData(0,0,out,out).data,out,out,{inversionAttempts:'dontInvert'});
+    if(r&&r.location){var L=r.location,k=side/out,px=a.x+k*(L.topLeftCorner.x+L.bottomRightCorner.x)/2,py=a.y+k*(L.topLeftCorner.y+L.bottomRightCorner.y)/2;
+      if(inAim(a,px,py))seen(r.data);}
   }
   setTimeout(tick,120);
 }
